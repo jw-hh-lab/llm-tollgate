@@ -1,0 +1,81 @@
+# PR이 올라오거나 main에 merge될 때 앱 테스트(gateway·fake-llm)를 돌린다
+# MySQL·Redis 테스트는 Testcontainers라 실제 컨테이너로 돈다 (GitHub 우분투 러너에는 Docker가 있음)
+# 11/22 사고 재발 방지: Docker를 못 찾으면 테스트가 실패가 아니라 "건너뜀"으로 끝난다 → 건너뜀이 1개라도 있으면 실패 처리
+name: test
+
+on:
+  pull_request:
+    paths:
+      - "app/**"
+      - ".github/workflows/test.yml"
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - ".github/workflows/test.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:                     # 같은 PR에 새 커밋이 오면 이전 실행은 취소
+  group: test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5           # v4는 더 이상 업데이트 안 함 (2026-11-30 경고)
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v5   # Gradle 라이브러리를 저장해 두고 다음 실행에 재사용
+
+      - name: 테스트
+        run: ./gradlew test --console=plain
+
+      - name: 테스트 결과 요약 (건너뜀이 있으면 실패)
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, os, sys
+          import xml.etree.ElementTree as ET
+          total = failed = skipped = 0
+          skipped_names, failed_names = [], []
+          for path in glob.glob("*/build/test-results/test/*.xml"):
+              suite = ET.parse(path).getroot()
+              for case in suite.iter("testcase"):
+                  total += 1
+                  name = f"{case.get('classname')}.{case.get('name')}"
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      failed += 1; failed_names.append(name)
+                  elif case.find("skipped") is not None:
+                      skipped += 1; skipped_names.append(name)
+          lines = ["## 테스트 결과", "", f"| 전체 | 통과 | 실패 | 건너뜀 |", "|---|---|---|---|",
+                   f"| {total} | {total - failed - skipped} | {failed} | {skipped} |", ""]
+          lines += [f"- 실패: `{n}`" for n in failed_names]
+          lines += [f"- 건너뜀: `{n}`" for n in skipped_names]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          if total == 0:
+              sys.exit("테스트 결과 파일이 없음 (빌드가 테스트 전에 실패)")
+          if skipped:
+              sys.exit(f"건너뛴 테스트 {skipped}개: Docker/Testcontainers가 동작하지 않았을 가능성")
+          PY
+
+      - name: 실패하면 테스트 보고서 올리기
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: test-report
+          path: app/*/build/reports/tests/test/
+          retention-days: 7
