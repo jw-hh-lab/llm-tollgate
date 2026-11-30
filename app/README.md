@@ -83,6 +83,9 @@ GEMINI_API_KEY=여기에_본인_키
 | `GEMINI_API_KEY` | 예 | | Gemini 키 |
 | `GEMINI_BASE_URL` | | `https://generativelanguage.googleapis.com` | **가짜 LLM 스위치**: `http://fake-llm:9090`으로 바꾸면 비용 0 |
 | `LLM_PRIMARY_MODEL` | | `gemini-3.1-flash-lite` | 1순위 모델. 단가표(`tollgate.pricing`)에 있는 모델만 쓸 수 있음 |
+| `LLM_FALLBACK_MODEL` | | `nova-micro` (local 프로필은 빈 값) | 모델을 고르지 않은 요청이 1순위 모델에서 첫 글자 전에 실패하면 한 번 더 시도할 모델. 빈 값이면 전환 안 함 |
+| `BEDROCK_REGION` | | `ap-northeast-2` | 예비 모델을 부를 Bedrock 리전. 인증은 EC2 역할(키 없음) |
+| `BEDROCK_NOVA_MICRO_MODEL_ID` | | `apac.amazon.nova-micro-v1:0` | Nova Micro의 Bedrock 모델 ID (서울은 교차 리전 추론 프로필) |
 | `LLM_FIRST_TOKEN_TIMEOUT` | | `10s` | 첫 토큰 대기 |
 | `LLM_IDLE_TIMEOUT` | | `15s` | 조각 사이 대기 |
 | `REDIS_HOST` / `REDIS_PORT` | | `localhost` / `6379` | 클러스터 안에서는 `redis` / `6379` |
@@ -111,5 +114,5 @@ docker build --build-arg MODULE=fake-llm -t llm-tollgate-fake-llm .
 ## 아직 없는 것 (일정표 기준)
 
 - 4~5주차: 멱등성(`Idempotency-Key`), 스트리밍 응답(SSE), 가상 스레드
-- 7~8주차: 사용량 제한, Redis 캐시, 예비 모델(Nova Micro) 전환 — 코드에 들어갈 자리를 주석으로 표시
+- 7~8주차: 사용량 제한, Redis 캐시, 예비 모델(Nova Micro) 전환 — 구현 완료. 예비 모델은 배포 서버에서 실제 Bedrock 호출 확인이 남음
 - 6주차·9~10주차: 서버가 켜질 때 오래된 예약 환불, 정산 배치
