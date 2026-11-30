@@ -83,6 +83,7 @@ GEMINI_API_KEY=여기에_본인_키
 | `GEMINI_API_KEY` | 예 | | Gemini 키 |
 | `GEMINI_BASE_URL` | | `https://generativelanguage.googleapis.com` | **가짜 LLM 스위치**: `http://fake-llm:9090`으로 바꾸면 비용 0 |
 | `LLM_PRIMARY_MODEL` | | `gemini-3.1-flash-lite` | 1순위 모델. 단가표(`tollgate.pricing`)에 있는 모델만 쓸 수 있음 |
+| `STREAM_BATCH_INTERVAL` | | `0ms` | 스트리밍 조각을 이 시간 동안 모아 한 번에 보냄. `0ms`면 받는 대로 바로 (첫 조각은 항상 바로) |
 | `LLM_FALLBACK_MODEL` | | `nova-micro` (local 프로필은 빈 값) | 모델을 고르지 않은 요청이 1순위 모델에서 첫 글자 전에 실패하면 한 번 더 시도할 모델. 빈 값이면 전환 안 함 |
 | `BEDROCK_REGION` | | `ap-northeast-2` | 예비 모델을 부를 Bedrock 리전. 인증은 EC2 역할(키 없음) |
 | `BEDROCK_NOVA_MICRO_MODEL_ID` | | `apac.amazon.nova-micro-v1:0` | Nova Micro의 Bedrock 모델 ID (서울은 교차 리전 추론 프로필) |
