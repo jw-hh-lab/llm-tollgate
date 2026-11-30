@@ -32,6 +32,7 @@ module "github_actions" {
   instance_id = module.compute.instance_id
 }
 module "cost_alert" {
-  source = "../../modules/cost-alert"
-  name   = local.name
+  source       = "../../modules/cost-alert"
+  name         = local.name
+  alert_emails = var.budget_alert_emails
 }

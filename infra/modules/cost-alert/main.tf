@@ -22,21 +22,23 @@ resource "aws_budgets_budget" "monthly" {
   dynamic "notification" {
     for_each = [50, 80, 100]
     content {
-      comparison_operator       = "GREATER_THAN"
-      threshold                 = notification.value
-      threshold_type            = "PERCENTAGE"
-      notification_type         = "ACTUAL"
-      subscriber_sns_topic_arns = [aws_sns_topic.cost.arn]
+      comparison_operator        = "GREATER_THAN"
+      threshold                  = notification.value
+      threshold_type             = "PERCENTAGE"
+      notification_type          = "ACTUAL"
+      subscriber_sns_topic_arns  = [aws_sns_topic.cost.arn]
+      subscriber_email_addresses = var.alert_emails
     }
   }
 
   # 이 속도면 이번 달 예산을 넘을 것 같을 때 (미리 경고)
   notification {
-    comparison_operator       = "GREATER_THAN"
-    threshold                 = 100
-    threshold_type            = "PERCENTAGE"
-    notification_type         = "FORECASTED"
-    subscriber_sns_topic_arns = [aws_sns_topic.cost.arn]
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 100
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "FORECASTED"
+    subscriber_sns_topic_arns  = [aws_sns_topic.cost.arn]
+    subscriber_email_addresses = var.alert_emails
   }
 }
 

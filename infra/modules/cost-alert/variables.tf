@@ -13,3 +13,9 @@ variable "webhook_ssm_name" {
   type        = string
   default     = "/llm-tollgate/dev/discord-webhook-cost"
 }
+
+variable "alert_emails" {
+  description = "예산 알림 예비 수신 이메일. Lambda·웹후크가 고장 나도 알림이 오게"
+  type        = list(string)
+  default     = []
+}
