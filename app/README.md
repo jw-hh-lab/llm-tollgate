@@ -57,6 +57,7 @@ GEMINI_API_KEY=여기에_본인_키
 | POST | `/admin/customers` | `X-Admin-Token` | 고객 생성 + API 키 발급 (키 원문은 이 응답에서만 보임) |
 | POST | `/admin/customers/{id}/api-keys` | `X-Admin-Token` | API 키 추가 발급 |
 | POST | `/admin/customers/{id}/credits` | `X-Admin-Token` | 크레딧 충전 |
+| GET | `/admin/settlements/{yyyy-MM-dd}` | `X-Admin-Token` | 일별 정산 결과 (고객별 차감·충전 합계, 원장과 호출 기록 불일치 수). 날짜는 DB 시계(UTC) 기준 |
 
 오류는 항상 `{"error": {"code", "message", "request_id"}}` 모양입니다.
 
