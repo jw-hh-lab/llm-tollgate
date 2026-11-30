@@ -11,6 +11,10 @@ dependencies {
     implementation 'org.flywaydb:flyway-mysql'
     implementation 'io.micrometer:micrometer-registry-prometheus'
 
+    // 예비 모델(Amazon Nova Micro) 호출용 Bedrock. 키 없이 EC2 역할로 인증한다
+    implementation platform('software.amazon.awssdk:bom:2.55.16')
+    implementation 'software.amazon.awssdk:bedrockruntime'
+
     runtimeOnly 'com.mysql:mysql-connector-j'
 
     // 로컬 실행(local 프로필)과 테스트에서만 쓰는 메모리 DB. 운영 이미지에는 들어가지 않는다

@@ -12,6 +12,11 @@ public record LlmRequest(String model, List<Message> messages, int maxOutputToke
     public record Message(String role, String content) {
     }
 
+    /** 같은 내용을 다른 모델로 보낼 때 (예비 모델 전환) */
+    public LlmRequest withModel(String other) {
+        return new LlmRequest(other, messages, maxOutputTokens);
+    }
+
     public long totalChars() {
         return messages.stream().mapToLong(m -> m.content().length()).sum();
     }

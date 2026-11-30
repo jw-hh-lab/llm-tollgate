@@ -49,10 +49,16 @@ tollgate:
       per-day: ${RATE_LIMIT_PER_DAY:5000}      # 고객별 하루 호출 수 (UTC 날짜 기준)
     cache:
       ttl: 24h                                 # 11/9 회의 추천: 같은 질문은 하루 동안 같은 답
+  stream:
+    # 0이면 LLM 조각을 받는 대로 바로 보낸다. 예: 50ms면 50ms 동안 모아 한 번에 보낸다 (첫 조각은 항상 바로)
+    # 조각이 잘게 많이 오는 모델에서 고객 쪽 이벤트 수와 쓰기 횟수를 줄이려는 옵션. k6로 켜기 전후를 비교한다
+    batch-interval: ${STREAM_BATCH_INTERVAL:0ms}
   llm:
     # 1순위 모델: gemini-3.1-flash-lite (2026-11-20 확정, 종완 동의)
     # 3.8-flash는 11/17 혼잡으로 무응답이었고 2027-01-01부터 단가가 두 배. 품질이 부족하면 이 값만 바꾼다
     primary-model: ${LLM_PRIMARY_MODEL:gemini-3.1-flash-lite}
+    # 예비 모델: 모델을 고르지 않은(auto) 요청이 1순위 모델에서 첫 글자 전에 실패하면 한 번 더 시도 (비우면 끔)
+    fallback-model: ${LLM_FALLBACK_MODEL:nova-micro}
     connect-timeout: 5s
     first-token-timeout: ${LLM_FIRST_TOKEN_TIMEOUT:10s}
     idle-timeout: ${LLM_IDLE_TIMEOUT:15s}
@@ -63,6 +69,11 @@ tollgate:
       base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
       api-key: ${GEMINI_API_KEY:}
       thinking-budget: 0   # 생각(thinking) 토큰을 끄면 첫 토큰이 빨라지고 비용이 줄어든다
+    bedrock:
+      region: ${BEDROCK_REGION:ap-northeast-2}
+      model-ids:
+        # 서울 리전은 교차 리전 추론 프로필(apac.)로 부른다. 배포 서버에서 실제 호출로 확인할 것
+        "[nova-micro]": ${BEDROCK_NOVA_MICRO_MODEL_ID:apac.amazon.nova-micro-v1:0}
   pricing:
     # 1크레딧 = $0.0001 (2026-11-20 확정). 단위: 100만 토큰당 크레딧, 원가 그대로(마진 없음)
     # 출처: Google AI Studio 가격표(유료 등급 표준가, 출력에는 생각 토큰 포함), 2026-11-20 확인
