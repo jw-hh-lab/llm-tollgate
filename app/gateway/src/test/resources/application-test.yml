@@ -13,6 +13,7 @@ tollgate:
     enabled: false   # Redis 없이. Redis 기능 테스트는 RedisFeaturesTest에서 켠다
   admin-token: test-admin
   llm:
+    fallback-model: ""   # 실제 Bedrock을 부르지 않게 끈다. 전환 테스트는 ModelFallbackTest에서 켠다
     first-token-timeout: 1s
     idle-timeout: 1s
     gemini:

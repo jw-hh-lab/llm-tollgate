@@ -13,6 +13,7 @@ tollgate:
     enabled: false   # Redis 없이. Redis 기능 테스트는 RedisFeaturesTest에서 켠다
   admin-token: local-admin
   llm:
+    fallback-model: ${LLM_FALLBACK_MODEL:}   # 노트북에는 Bedrock 권한이 없어서 기본은 끔
     gemini:
       base-url: ${GEMINI_BASE_URL:http://localhost:9090}   # 기본은 fake-llm 모듈
       api-key: ${GEMINI_API_KEY:fake}

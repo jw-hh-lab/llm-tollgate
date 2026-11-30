@@ -49,8 +49,9 @@ public class StreamingChatService {
         this.chatService = chatService;
         this.creditService = creditService;
         this.mapper = mapper;
-        // LLM 클라이언트가 첫 토큰 시간 초과를 직접 지키므로, 이 값은 만일을 위한 안전장치다
-        this.firstEventLimit = properties.llm().firstTokenTimeout().plusSeconds(5);
+        // LLM 클라이언트가 첫 토큰 시간 초과를 직접 지키므로, 이 값은 만일을 위한 안전장치다.
+        // 예비 모델로 바꾸면 첫 토큰 대기가 한 번 더 붙으므로 그만큼 늘려 잡는다
+        this.firstEventLimit = chatService.maxFirstTokenWait().plusSeconds(5);
     }
 
     // ---- 생산자(LLM) → 소비자(고객) 사이의 이벤트 ----
@@ -95,7 +96,7 @@ public class StreamingChatService {
 
         Thread.ofVirtual().name("llm-stream-" + requestId).start(() -> {
             try {
-                LlmResult result = p.stream(text -> {
+                LlmResult result = chatService.callLlm(p, text -> {
                     if (cancelled.get()) {
                         throw new Cancelled();
                     }
@@ -190,7 +191,7 @@ public class StreamingChatService {
                         chatService.remember(p, content.toString(), d.result());
                         ChatCompletionResponse.Gateway info = ChatService.gatewayInfo(p, d.result(), s);
                         onSuccess.accept(new ChatCompletionResponse(p.requestId(), content.toString(), info));
-                        write(out, null, new DoneEvent(true, p.requestId(), info.modelUsed(), info.tokens(),
+                        write(out, null, new DoneEvent(true, p.requestId(), info.modelUsed(), info.fallbackUsed(), info.tokens(),
                                 info.creditsCharged(), info.creditsRemaining(), info.finishReason(), false));
                         return;
                     } else if (event instanceof Failed f) {
@@ -225,7 +226,7 @@ public class StreamingChatService {
             onSuccess.accept(cachedResponse);
             try {
                 write(out, null, new DeltaEvent(cachedResponse.content()));
-                write(out, null, new DoneEvent(true, cachedResponse.id(), info.modelUsed(), info.tokens(),
+                write(out, null, new DoneEvent(true, cachedResponse.id(), info.modelUsed(), false, info.tokens(),
                         0, info.creditsRemaining(), info.finishReason(), true));
             } catch (IOException clientGone) {
                 // 차감이 없으므로 정리할 것도 없다
@@ -266,7 +267,7 @@ public class StreamingChatService {
     record DeltaEvent(String delta) {
     }
 
-    record DoneEvent(boolean done, String id, String modelUsed, ChatCompletionResponse.Tokens tokens,
+    record DoneEvent(boolean done, String id, String modelUsed, boolean fallbackUsed, ChatCompletionResponse.Tokens tokens,
                      long creditsCharged, long creditsRemaining, String finishReason, boolean cacheHit) {
     }
 
