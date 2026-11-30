@@ -2,8 +2,12 @@ package com.llmtollgate.gateway.admin;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -15,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.llmtollgate.gateway.common.GatewayException;
 import com.llmtollgate.gateway.config.GatewayProperties;
 import com.llmtollgate.gateway.credit.CreditService;
+import com.llmtollgate.gateway.credit.DailySettlementJob;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -32,12 +37,14 @@ public class AdminController {
     private final GatewayProperties properties;
     private final CustomerService customerService;
     private final CreditService creditService;
+    private final DailySettlementJob settlementJob;
 
     public AdminController(GatewayProperties properties, CustomerService customerService,
-                           CreditService creditService) {
+                           CreditService creditService, DailySettlementJob settlementJob) {
         this.properties = properties;
         this.customerService = customerService;
         this.creditService = creditService;
+        this.settlementJob = settlementJob;
     }
 
     @PostMapping("/customers")
@@ -62,6 +69,14 @@ public class AdminController {
                                   @Valid @RequestBody ChargeRequest request) {
         checkAdmin(token);
         return new BalanceResponse(customerId, creditService.charge(customerId, request.amount()));
+    }
+
+    /** 일별 정산 결과 (고객별 합계와 불일치 수). 날짜는 DB 시계 기준(UTC), 예: 2026-11-30 */
+    @GetMapping("/settlements/{date}")
+    public List<Map<String, Object>> settlement(@RequestHeader(value = "X-Admin-Token", required = false) String token,
+                                                @PathVariable LocalDate date) {
+        checkAdmin(token);
+        return settlementJob.customersOf(date);
     }
 
     private void checkAdmin(String token) {
