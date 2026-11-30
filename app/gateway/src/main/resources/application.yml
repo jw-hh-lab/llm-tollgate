@@ -6,6 +6,10 @@ server:
 spring:
   application:
     name: llm-tollgate-gateway
+  lifecycle:
+    # 끄라는 신호를 받은 뒤 진행 중인 요청(특히 스트리밍)이 끝나기를 기다리는 시간. 기본 30초
+    # k8s terminationGracePeriodSeconds(60초)보다 짧아야 앱이 스스로 정리하고 끝난다 (2026-11-30, #12 리뷰)
+    timeout-per-shutdown-phase: 50s
   jackson:
     property-naming-strategy: SNAKE_CASE
     default-property-inclusion: non_null
@@ -39,6 +43,17 @@ management:
       group:
         readiness:
           include: readinessState,db   # LLM·Redis는 뺀다 (부가 기능 장애로 Pod가 빠지면 안 됨)
+  metrics:
+    distribution:
+      # p95·p99를 Grafana(histogram_quantile)와 k6 결과 비교에 쓰려고 구간별 개수(_bucket)를 내보낸다
+      # 지표 수가 늘어나므로 응답 시간 세 가지에만 켠다 (2026-11-30, #17 리뷰)
+      percentiles-histogram:
+        http.server.requests: true
+        tollgate.llm.latency: true
+        tollgate.llm.first_token: true
+      maximum-expected-value:
+        tollgate.llm.latency: 60s       # 긴 스트림 (기본 상한 30초를 넘길 수 있음)
+        tollgate.llm.first_token: 15s   # 첫 토큰 시간 초과가 10초
 
 tollgate:
   admin-token: ${ADMIN_TOKEN:}
