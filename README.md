@@ -17,9 +17,9 @@
 ```mermaid
 flowchart LR
     C[고객 서비스] -->|HTTPS| CF[CloudFront]
-    CF --> NG[ingress-nginx]
+    CF -->|HTTP 80| NG
     subgraph EC2["EC2 1대 (k3s)"]
-        NG --> GW[게이트웨이<br/>Spring Boot]
+        NG[NGINX Ingress<br/>F5판] --> GW[게이트웨이<br/>Spring Boot]
         GW --> DB[(MySQL 8.4<br/>잔액·원장·호출 기록)]
         GW --> RD[(Redis 7.4<br/>사용량 제한·캐시)]
         GW -.부하 테스트용.-> FK[가짜 LLM]
@@ -74,15 +74,10 @@ flowchart LR
 ## 진행 상황 (2026-12-20)
 
 - **main에 들어간 것:**
-  - 앱: 인증, 예약·정산, 스트리밍, 멱등성, 남은 예약 환불, 사용량 제한, 캐시
+  - 앱: 인증, 예약·정산, 스트리밍, 멱등성, 남은 예약 환불, 사용량 제한, 캐시, 예비 모델 전환, 스트리밍 조각 모아 보내기, 일별 정산 배치, 종료 대기·히스토그램
   - 인프라: AWS·k3s 배포, 자동 배포, 서버 켜기·끄기, 모니터링·알림, 비용 알림, DB 백업
-- **리뷰를 마치고 머지를 기다리는 것:**
-  - 예비 모델 전환
-  - 스트리밍 조각 모아 보내기
-  - 일별 정산 배치
-  - PR마다 테스트(CI)
-  - 종료 대기·히스토그램
-  - k6 스크립트
+  - CI: PR마다 앱 테스트, PR마다 인프라 검사(Terraform·k8s YAML·Trivy), PR마다 terraform plan 요약 코멘트
+  - 부하 테스트: k6 스크립트
 - **남은 것:**
   - 배포 서버에서 예비 모델 실제 호출 확인
   - k6 측정: 가상 스레드 켜기 전후, 조각 모아 보내기, Nginx 제한 전후
