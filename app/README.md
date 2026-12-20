@@ -34,6 +34,7 @@ curl -X POST localhost:8080/v1/chat/completions -H "Authorization: Bearer gw_발
 
 - `CreditConcurrencyMySqlTest`는 Docker로 실제 MySQL 8.4를 띄워 동시 요청 100~300개를 검증합니다. Docker가 없으면 이 테스트만 건너뜁니다. 측정 결과는 `gateway/build/reports/concurrency/mysql-credit.md`, 정리본은 `docs/results/`에 있습니다.
 - "건너뜀(skipped)"도 실패처럼 확인하세요. Docker는 켜져 있는데 건너뛰었다면 Testcontainers와 Docker 버전이 안 맞는 것입니다.
+- PR과 main merge 때는 GitHub Actions(`.github/workflows/test.yml`)가 같은 테스트를 돌립니다. 건너뛴 테스트가 하나라도 있으면 실패로 처리하고, 결과 표는 실행 기록의 Summary에 나옵니다.
 
 ### 로컬에서 실제 Gemini 부르기
 
