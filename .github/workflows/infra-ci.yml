@@ -1,0 +1,58 @@
+# PR마다 인프라 코드 검사 (AWS 접속 없음, 비용 0)
+# terraform: 형식·문법 / 다음 단계에서 k8s YAML·보안 설정 검사 추가
+name: infra-ci
+
+on:
+  pull_request:        # paths 필터 없이 모든 PR에서 실행 (필수 검사로 걸어도 PR이 대기 상태로 멈추지 않게)
+  workflow_dispatch: {}
+
+permissions:
+  contents: read       # 코드 읽기만. AWS 권한(id-token)도 없음
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.5   # 종완 로컬과 같은 버전 (fmt 결과가 버전마다 다를 수 있음)
+
+      - name: 형식 검사 (fmt)
+        run: terraform fmt -check -recursive -diff infra
+
+      - name: 문법 검사 (validate)
+        working-directory: infra/envs/dev
+        run: |
+          terraform init -backend=false -input=false   # S3 state에 접속하지 않고 provider만 받음
+          terraform validate
+
+  k8s:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: kubeconform 설치
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz \
+            | tar xz -C /usr/local/bin kubeconform
+
+      - name: k8s YAML 검사
+        run: |
+          kubeconform -strict -summary \
+            -ignore-filename-pattern 'values\.yaml' \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            k8s
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Trivy 설치
+        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+
+      - name: 보안 설정 검사 (지금은 보고만, 결과 정리 후 실패 처리로 바꿀 예정)
+        run: trivy config --severity HIGH,CRITICAL --exit-code 0 .
