@@ -4,10 +4,10 @@
 name: test
 
 on:
+  # PR에는 paths 필터를 걸지 않는다. test를 머지 필수 검사로 걸었을 때 필터에 안 걸린 PR(인프라만 바꾼 PR 등)은
+  # 검사가 아예 시작되지 않아 "Expected — Waiting for status"로 영원히 멈추기 때문 (#21 리뷰)
   pull_request:
-    paths:
-      - "app/**"
-      - ".github/workflows/test.yml"
+  # main에 들어온 뒤 다시 도는 것은 필수 검사와 상관없어서, 앱이 바뀐 때만 돌려 시간을 아낀다
   push:
     branches: [main]
     paths:
