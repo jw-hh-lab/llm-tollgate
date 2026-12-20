@@ -71,7 +71,10 @@ public class AdminController {
         return new BalanceResponse(customerId, creditService.charge(customerId, request.amount()));
     }
 
-    /** 일별 정산 결과 (고객별 합계와 불일치 수). 날짜는 DB 시계 기준(UTC), 예: 2026-11-30 */
+    /**
+     * 일별 정산 결과 (고객별 합계와 불일치 수). 날짜는 DB 시계 기준(UTC)이라,
+     * 예: 2026-11-30 정산은 한국 시간 11/30 09:00 ~ 12/01 09:00에 들어온 요청이다
+     */
     @GetMapping("/settlements/{date}")
     public List<Map<String, Object>> settlement(@RequestHeader(value = "X-Admin-Token", required = false) String token,
                                                 @PathVariable LocalDate date) {

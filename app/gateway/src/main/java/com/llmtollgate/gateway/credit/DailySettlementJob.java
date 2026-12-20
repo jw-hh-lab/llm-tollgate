@@ -10,8 +10,6 @@ import java.util.TreeMap;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -23,7 +21,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 /**
  * 일별 정산 (일정표 9~10주차): 하루치 원장과 호출 기록을 대조해 고객별 합계를 남기고, 서로 안 맞는 요청을 찾는다.
  *
- * <p>서버는 쓸 때만 켜서 정해진 시각에 돌 수 없다(11/9 결정). 그래서 켜질 때와 그 뒤 1시간마다,
+ * <p>서버는 쓸 때만 켜서 정해진 시각에 돌 수 없다(11/9 결정). 그래서 켜지고 1분 뒤와 그 뒤 1시간마다,
  * 아직 정산하지 않은 날짜를 오래된 날부터 순서대로 처리한다. 오늘은 아직 끝나지 않은 날이라 어제까지만 한다.
  * 날짜는 DB 시계 기준이다 (운영 MySQL은 UTC. 앱 시간대와 섞이지 않게 "오늘"도 DB에 물어본다).
  *
@@ -53,12 +51,13 @@ public class DailySettlementJob {
         this.meters = meters;
     }
 
-    @EventListener(ApplicationReadyEvent.class)
-    public void onStartup() {
-        runSafely();
-    }
-
-    @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT1H")
+    /**
+     * 켜지고 1분 뒤 첫 실행, 그 뒤 1시간마다.
+     * 켜질 때 바로(ApplicationReadyEvent) 돌리지 않는 이유: Spring Boot는 그 이벤트의 리스너가 다 끝나야 readiness를
+     * ACCEPTING_TRAFFIC으로 바꾼다. 오래 꺼져 있다 켜서 밀린 날이 많으면 그 시간만큼 Pod가 "준비 안 됨"으로 남아
+     * 배포 시간과 복구 시간(RTO)에 그대로 더해진다 (#24 리뷰). 스케줄러 스레드에서 돌리면 요청 처리와 상관없이 돈다.
+     */
+    @Scheduled(fixedDelayString = "PT1H", initialDelayString = "${tollgate.settlement.initial-delay:PT1M}")
     public void periodically() {
         runSafely();
     }
