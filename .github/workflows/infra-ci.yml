@@ -52,7 +52,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Trivy 설치
-        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin v0.77.0
 
-      - name: 보안 설정 검사 (지금은 보고만, 결과 정리 후 실패 처리로 바꿀 예정)
-        run: trivy config --severity HIGH,CRITICAL --exit-code 0 .
+      - name: 보안 설정 검사 (받아들인 예외는 .trivyignore에 이유와 함께)
+        run: trivy config --severity HIGH,CRITICAL --exit-code 1 .
