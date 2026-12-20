@@ -47,5 +47,33 @@ k6 run \
 ## 주의
 
 - k6는 SSE를 조각마다 읽지 못하고 끝까지 받은 뒤 본문을 줍니다. 게이트웨이는 첫 글자가 올 때까지 응답 헤더를 보내지 않으므로, `timings.waiting`(첫 바이트까지)을 첫 글자 시간으로 씁니다.
-- 테스트 고객에게는 크레딧 1억을 충전합니다. 개발 서버 DB에 고객이 쌓이니, 측정 뒤 필요하면 정리합니다.
+- 테스트 고객에게는 크레딧 1억을 충전합니다. 개발 서버 DB에 고객이 쌓이니, 측정 뒤 아래 SQL로 정리합니다.
+
+## 측정 뒤 테스트 고객 정리
+
+스크립트가 만드는 고객 이름은 모두 `k6-<실행 시각>-<번호>`입니다. 지우기 전에 **백업을 한 번 뜨고**(종완), 먼저 개수를 확인합니다.
+
+```sql
+SELECT COUNT(*) FROM customer WHERE name LIKE 'k6-%';
+```
+
+외래 키가 걸린 표부터 지우고 마지막에 고객을 지웁니다. 하나라도 실패하면 `ROLLBACK`.
+
+```sql
+START TRANSACTION;
+CREATE TEMPORARY TABLE k6_ids AS SELECT id FROM customer WHERE name LIKE 'k6-%';
+DELETE FROM idempotency_key  WHERE customer_id IN (SELECT id FROM k6_ids);
+DELETE FROM llm_call_log     WHERE customer_id IN (SELECT id FROM k6_ids);
+DELETE FROM credit_ledger    WHERE customer_id IN (SELECT id FROM k6_ids);
+DELETE FROM daily_settlement WHERE customer_id IN (SELECT id FROM k6_ids);
+DELETE FROM credit_account   WHERE customer_id IN (SELECT id FROM k6_ids);
+DELETE FROM api_key          WHERE customer_id IN (SELECT id FROM k6_ids);
+DELETE FROM customer         WHERE id IN (SELECT id FROM k6_ids);
+COMMIT;
+DROP TEMPORARY TABLE k6_ids;
+```
+
+- `daily_settlement`(정산 배치, #24)가 아직 없는 DB에서는 그 줄만 빼고 돌립니다.
+- `settlement_day`의 하루 합계(요청 수 등)에는 측정 트래픽이 그대로 남습니다. 이미 끝난 날을 다시 정산하지는 않으므로, 측정한 날은 숫자가 크게 보인다는 것만 기억해 둡니다.
+- Redis의 사용량 카운터와 응답 캐시는 각각 하루, 24시간 뒤 저절로 사라져서 따로 지우지 않아도 됩니다.
 - 아직 실제로 돌려 보지 않은 초안입니다. 처음 돌릴 때 숫자 기준(thresholds)을 결과에 맞게 고칩니다.
