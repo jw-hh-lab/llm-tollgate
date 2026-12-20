@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: AWS 역할 빌리기 (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ap-northeast-2
