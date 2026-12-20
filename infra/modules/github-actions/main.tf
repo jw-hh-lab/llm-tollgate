@@ -109,10 +109,16 @@ resource "aws_iam_role_policy" "github_plan_deny" {
         Resource = "arn:aws:s3:::llm-tollgate-backup-*/*"
       },
       {
-        Sid      = "NoSecretValues"
+        Sid      = "NoSecretValues" # GetParameter, GetParameters, GetParameterHistory(이력에 현재 값 포함), GetParametersByPath
         Effect   = "Deny"
-        Action   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"]
+        Action   = "ssm:GetParameter*"
         Resource = "arn:aws:ssm:*:*:parameter/llm-tollgate/*"
+      },
+      {
+        Sid      = "NoPathReads" # 경로 조회는 "요청한 경로"로만 권한 검사 → 상위 경로(/)로 우회 가능해서 전부 막음 (plan은 안 씀)
+        Effect   = "Deny"
+        Action   = "ssm:GetParametersByPath"
+        Resource = "*"
       }
     ]
   })

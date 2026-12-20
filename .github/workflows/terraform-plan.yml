@@ -26,15 +26,15 @@ jobs:
       TF_IN_AUTOMATION: "1"
       TF_VAR_budget_alert_emails: ${{ secrets.TF_VAR_BUDGET_ALERT_EMAILS }}   # tfvars(git 제외)와 같은 값
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: 1.16.5
           terraform_wrapper: false    # 출력을 우리가 직접 다루기 위해 끔
 
       - name: AWS 읽기 전용 역할 빌리기 (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
           aws-region: ap-northeast-2
@@ -49,8 +49,13 @@ jobs:
           code=$?
           set -e
           if [ $code -ne 0 ]; then
-            echo "plan 실패. 에러 부분만 표시 (12자리 숫자=계정 ID는 가림):"
-            grep -A6 "Error:" plan.log | sed -E 's/[0-9]{12}/************/g'
+            echo "plan 실패. 에러 부분만 표시 (계정 ID·이메일은 가림):"
+            grep -A6 "Error:" plan.log | sed -E 's/[0-9]{12}/************/g; s/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/***@***/g'
+            {
+              echo "### terraform plan (dev)"
+              echo
+              echo "❌ **plan 실패** — 이 커밋 기준 결과 없음. Actions 로그의 plan 단계 확인"
+            } > summary.md
             exit $code
           fi
 
@@ -84,7 +89,10 @@ jobs:
           } > summary.md
           cat summary.md >> "$GITHUB_STEP_SUMMARY"
 
-      - name: PR 코멘트 (푸시마다 새로 달지 않고 같은 코멘트를 고쳐 씀)
+      - name: PR 코멘트 (푸시마다 새로 달지 않고 같은 코멘트를 고쳐 씀, plan 실패도 기록)
+        if: success() || failure()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh pr comment ${{ github.event.pull_request.number }} --body-file summary.md --edit-last --create-if-none
+        run: |
+          [ -f summary.md ] || exit 0   # init 단계 등에서 실패해 요약이 없으면 건너뜀
+          gh pr comment ${{ github.event.pull_request.number }} --body-file summary.md --edit-last --create-if-none
