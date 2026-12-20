@@ -26,9 +26,9 @@ class GeminiClientTest {
     void setUp() {
         server = new StubGeminiServer();
         GatewayProperties props = new GatewayProperties(null,
-                new GatewayProperties.Llm("gemini-2.5-flash", Duration.ofSeconds(2), Duration.ofMillis(500),
+                new GatewayProperties.Llm("gemini-2.5-flash", null, Duration.ofSeconds(2), Duration.ofMillis(500),
                         Duration.ofMillis(500), 1024, 4096,
-                        new GatewayProperties.Gemini(server.baseUrl(), "test-key", 0)),
+                        new GatewayProperties.Gemini(server.baseUrl(), "test-key", 0), null),
                 null);
         HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
         client = new GeminiClient(http, mapper, props);
