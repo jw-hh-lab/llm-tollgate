@@ -27,7 +27,7 @@ jobs:
       matrix:
         module: [gateway, fake-llm]   # 같은 Dockerfile로 두 이미지를 동시에 빌드
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: docker/setup-buildx-action@v3
 
@@ -59,7 +59,7 @@ jobs:
       INSTANCE_ID: ${{ vars.INSTANCE_ID }}
     steps:
       - name: AWS 역할 빌리기 (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ap-northeast-2
