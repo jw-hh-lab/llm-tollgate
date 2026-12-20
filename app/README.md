@@ -1,7 +1,7 @@
 # app (게이트웨이 애플리케이션)
 
 여러 서비스의 LLM 호출을 대신 받아 인증, 크레딧 차감, LLM 호출을 처리하는 게이트웨이입니다.
-지금은 일정표 2~3주차 범위(인증, 크레딧 예약·정산, LLM 호출, 가짜 LLM 서버)까지 구현되어 있습니다.
+인증, 크레딧 예약·정산, 스트리밍, 멱등성, 사용량 제한, 캐시, 예비 모델 전환, 일별 정산까지 구현되어 있습니다. 남은 일은 맨 아래에 있습니다.
 
 | 모듈 | 설명 | 포트 |
 | --- | --- | --- |
@@ -30,9 +30,10 @@ curl -X POST localhost:8080/admin/customers -H 'X-Admin-Token: local-admin' -H '
 curl -X POST localhost:8080/v1/chat/completions -H "Authorization: Bearer gw_발급받은키" -H 'Content-Type: application/json' -d '{"messages":[{"role":"user","content":"hello"}],"max_tokens":200}'
 ```
 
-테스트: `./gradlew test` (H2와 테스트용 가짜 서버로 돕니다)
+테스트: `./gradlew test` (대부분 H2와 테스트용 가짜 서버로 돌고, 아래 테스트만 Docker가 필요합니다)
 
-- `CreditConcurrencyMySqlTest`는 Docker로 실제 MySQL 8.4를 띄워 동시 요청 100~300개를 검증합니다. Docker가 없으면 이 테스트만 건너뜁니다. 측정 결과는 `gateway/build/reports/concurrency/mysql-credit.md`, 정리본은 `docs/results/`에 있습니다.
+- 이름이 `MySqlTest`로 끝나는 테스트 3개 클래스와 `RedisFeaturesTest`는 Docker로 실제 MySQL 8.4와 Redis를 띄웁니다. Docker가 없으면 이 테스트들만 건너뜁니다.
+- `CreditConcurrencyMySqlTest`는 동시 요청 100~300개에서 잔액이 맞는지 검증합니다. 측정 결과는 `gateway/build/reports/concurrency/mysql-credit.md`, 정리본은 `docs/results/`에 있습니다.
 - "건너뜀(skipped)"도 실패처럼 확인하세요. Docker는 켜져 있는데 건너뛰었다면 Testcontainers와 Docker 버전이 안 맞는 것입니다.
 - PR과 main merge 때는 GitHub Actions(`.github/workflows/test.yml`)가 같은 테스트를 돌립니다. 건너뛴 테스트가 하나라도 있으면 실패로 처리하고, 결과 표는 실행 기록의 Summary에 나옵니다.
 
@@ -114,8 +115,9 @@ docker build --build-arg MODULE=fake-llm -t llm-tollgate-fake-llm .
 
 쿠버네티스에 올릴 때는 컨테이너 `resources.limits.memory`를 꼭 지정합니다. JVM이 그 한도의 75%를 힙으로 쓰기 때문에, 한도가 없으면 서버 전체 메모리(8GB)를 기준으로 잡습니다.
 
-## 아직 없는 것 (일정표 기준)
+## 남은 일 (2026-12-20)
 
-- 4~5주차: 멱등성(`Idempotency-Key`), 스트리밍 응답(SSE), 가상 스레드
-- 7~8주차: 사용량 제한, Redis 캐시, 예비 모델(Nova Micro) 전환 — 구현 완료. 예비 모델은 배포 서버에서 실제 Bedrock 호출 확인이 남음
-- 6주차·9~10주차: 서버가 켜질 때 오래된 예약 환불, 정산 배치
+- **가상 스레드:** 코드는 준비됐지만 꺼 두었습니다. `SPRING_THREADS_VIRTUAL_ENABLED=true`로 켜며, k6로 켜기 전후를 비교한 뒤 결정합니다.
+- **스트리밍 조각 모아 보내기:** `STREAM_BATCH_INTERVAL`이 기본 `0ms`(꺼짐)입니다. `50ms`와 비교 측정한 뒤 결정합니다.
+- **예비 모델:** 배포 서버에서 실제 Bedrock 호출(`fallback_used: true`)을 아직 확인하지 않았습니다.
+- **일별 정산:** 배포 서버에서 첫 정산 결과를 아직 확인하지 않았습니다.
