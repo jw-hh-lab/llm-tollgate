@@ -17,3 +17,6 @@ output "api_url" {
 output "github_actions_role_arn" {
   value = module.github_actions.role_arn
 }
+output "github_plan_role_arn" {
+  value = module.github_actions.plan_role_arn
+}

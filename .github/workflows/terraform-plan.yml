@@ -1,0 +1,90 @@
+# PR마다 terraform plan → "무엇이 바뀌는지"만 PR 코멘트로 (리뷰어가 AWS 계정 없이도 확인)
+# 공개 저장소라 로그·코멘트가 누구에게나 보임 → plan 원문(속성 값, 계정 ID, ARN, 주소)은 찍지 않고 자원 목록+요약 줄만
+name: terraform-plan
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  id-token: write        # OIDC로 읽기 전용 역할 빌리기 (infra/modules/github-actions의 github_plan)
+  pull-requests: write   # PR에 결과 코멘트
+
+concurrency:             # 같은 PR에 푸시가 연달아 오면 앞 실행은 취소
+  group: terraform-plan-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    # fork에서 온 PR은 GitHub가 OIDC 토큰을 안 줌 → 실패 대신 건너뛰기
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/envs/dev
+    env:
+      TF_IN_AUTOMATION: "1"
+      TF_VAR_budget_alert_emails: ${{ secrets.TF_VAR_BUDGET_ALERT_EMAILS }}   # tfvars(git 제외)와 같은 값
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.5
+          terraform_wrapper: false    # 출력을 우리가 직접 다루기 위해 끔
+
+      - name: AWS 읽기 전용 역할 빌리기 (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
+          aws-region: ap-northeast-2
+
+      - name: init
+        run: terraform init -input=false -no-color
+
+      - name: plan (원문은 파일에만, 로그에는 안 찍음)
+        run: |
+          set +e
+          terraform plan -input=false -lock=false -no-color -out=tfplan > plan.log 2>&1
+          code=$?
+          set -e
+          if [ $code -ne 0 ]; then
+            echo "plan 실패. 에러 부분만 표시 (12자리 숫자=계정 ID는 가림):"
+            grep -A6 "Error:" plan.log | sed -E 's/[0-9]{12}/************/g'
+            exit $code
+          fi
+
+      - name: 바뀌는 자원 목록 만들기
+        run: |
+          CHANGES=$(terraform show -json tfplan | jq -r '
+            .resource_changes // [] | .[]
+            | select(.change.actions != ["no-op"] and .change.actions != ["read"])
+            | (.change.actions
+                | if . == ["create"] then "+ 추가"
+                  elif . == ["update"] then "~ 변경"
+                  elif . == ["delete"] then "- 삭제"
+                  elif (. == ["delete","create"] or . == ["create","delete"]) then "-/+ 교체"
+                  else join("/") end) + "  " + .address')
+          {
+            echo "### terraform plan (dev)"
+            echo
+            grep -E "^(Plan:|No changes\.)" plan.log || echo "(요약 줄 없음)"
+            if [ -n "$CHANGES" ]; then
+              echo
+              echo '~~~'
+              echo "$CHANGES"
+              echo '~~~'
+            fi
+            if echo "$CHANGES" | grep -qE "^(- 삭제|-/\+ 교체)"; then
+              echo
+              echo "⚠️ **삭제 또는 교체가 있음** — merge 전에 로컬 \`terraform plan\`으로 이유 확인"
+            fi
+            echo
+            echo "_공개 저장소라 속성 값은 표시하지 않음. 잠금 없이(-lock=false) 읽기 전용으로 실행. 실제 반영은 merge 후 로컬 apply_"
+          } > summary.md
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: PR 코멘트 (푸시마다 새로 달지 않고 같은 코멘트를 고쳐 씀)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment ${{ github.event.pull_request.number }} --body-file summary.md --edit-last --create-if-none

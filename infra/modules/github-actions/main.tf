@@ -65,3 +65,55 @@ resource "aws_iam_role_policy" "github_actions" {
     ]
   })
 }
+
+# 4) PR에서 terraform plan만 돌리는 읽기 전용 역할 (배포 역할과 분리: PR에서 서버에 명령 못 보내게)
+resource "aws_iam_role" "github_plan" {
+  name = "${var.name}-github-plan"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Federated = aws_iam_openid_connect_provider.github.arn }
+      Action    = "sts:AssumeRoleWithWebIdentity"
+      Condition = {
+        StringEquals = {
+          "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+          # PR 이벤트만 (fork PR은 GitHub가 토큰을 안 줌 → 우리 저장소 브랜치의 PR만)
+          "token.actions.githubusercontent.com:sub" = [
+            "repo:${var.github_repo}:pull_request",
+            "repo:${var.github_repo_with_ids}:pull_request",
+          ]
+        }
+      }
+    }]
+  })
+}
+
+# plan은 모든 자원을 "읽어야" 해서 AWS 관리형 읽기 전용 정책 사용
+resource "aws_iam_role_policy_attachment" "github_plan_readonly" {
+  role       = aws_iam_role.github_plan.name
+  policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
+}
+
+# 읽기 전용이어도 막을 것: DB 백업 파일 내려받기, 우리 비밀값 읽기 (Deny는 Allow보다 우선)
+resource "aws_iam_role_policy" "github_plan_deny" {
+  name = "deny-sensitive-reads"
+  role = aws_iam_role.github_plan.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "NoBackupDownload"
+        Effect   = "Deny"
+        Action   = "s3:GetObject"
+        Resource = "arn:aws:s3:::llm-tollgate-backup-*/*"
+      },
+      {
+        Sid      = "NoSecretValues"
+        Effect   = "Deny"
+        Action   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"]
+        Resource = "arn:aws:ssm:*:*:parameter/llm-tollgate/*"
+      }
+    ]
+  })
+}
