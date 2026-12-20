@@ -57,9 +57,10 @@ public class StreamingChatService {
         this.creditService = creditService;
         this.mapper = mapper;
         this.batchInterval = batchInterval;
-        // 지금 고객에게 흘려보내고 있는 스트림 수. 스트림마다 요청 스레드 하나를 잡으므로 Tomcat 스레드 한계(200)와 비교해 본다
+        // 진행 중인 스트림 수. 스트림은 첫 글자를 기다리는 동안에도 요청 스레드 하나를 잡으므로,
+        // Tomcat 스레드 한계(200)와 비교하려면 첫 글자 뒤가 아니라 요청 시작(예약)부터 끝까지 센다
         Gauge.builder("tollgate.stream.active", activeStreams, AtomicInteger::get)
-                .description("고객에게 보내는 중인 스트림 수").register(meters);
+                .description("진행 중인 스트림 수 (첫 글자 대기 포함)").register(meters);
         // LLM 클라이언트가 첫 토큰 시간 초과를 직접 지키므로, 이 값은 만일을 위한 안전장치다.
         // 예비 모델로 바꾸면 첫 토큰 대기가 한 번 더 붙으므로 그만큼 늘려 잡는다
         this.firstEventLimit = chatService.maxFirstTokenWait().plusSeconds(5);
@@ -106,6 +107,22 @@ public class StreamingChatService {
             // 캐시 적중: LLM 없이 저장된 답을 조각 하나로 보낸다 (차감 0)
             return new StreamSession(chatService.cacheHit(plan, hit.get()), onSuccess);
         }
+        // 여기서부터 스트림 하나로 센다. 첫 이벤트 전에 실패하면 아래 finally에서, 세션을 돌려주면 writeTo가 끝날 때 뺀다
+        activeStreams.incrementAndGet();
+        boolean handedOver = false;
+        try {
+            StreamSession session = startLlm(customerId, requestId, plan, onSuccess, onFailure);
+            handedOver = true;
+            return session;
+        } finally {
+            if (!handedOver) {
+                activeStreams.decrementAndGet();
+            }
+        }
+    }
+
+    private StreamSession startLlm(long customerId, String requestId, ChatService.Plan plan,
+                                   Consumer<ChatCompletionResponse> onSuccess, Runnable onFailure) {
         ChatService.Prepared p = chatService.reserve(plan);
         BlockingQueue<Event> queue = new LinkedBlockingQueue<>();
         AtomicBoolean cancelled = new AtomicBoolean();
@@ -191,11 +208,10 @@ public class StreamingChatService {
                 writeCached(out);
                 return;
             }
-            activeStreams.incrementAndGet();
             try {
                 writeEvents(out);
             } finally {
-                activeStreams.decrementAndGet();
+                activeStreams.decrementAndGet(); // start()에서 센 것을 뺀다
             }
         }
 
@@ -253,9 +269,7 @@ public class StreamingChatService {
                                 "서버 내부 오류가 발생했습니다. 차감된 크레딧은 없습니다.", 0, remaining));
                         return;
                     }
-                    long untilFlush = pending.isEmpty() ? -1
-                            : batchInterval.toNanos() - (System.nanoTime() - lastFlushNanos);
-                    event = next(untilFlush);
+                    event = next(untilFlushNanos(!pending.isEmpty(), batchInterval, System.nanoTime() - lastFlushNanos));
                 }
             } catch (IOException clientGone) {
                 cancelled.set(true);
@@ -318,6 +332,18 @@ public class StreamingChatService {
             out.write(sb.toString().getBytes(StandardCharsets.UTF_8));
             out.flush(); // 조각마다 바로 내보낸다
         }
+    }
+
+    /**
+     * 모아 둔 글자를 보낼 때까지 남은 시간. 모아 둔 글자가 없으면 -1.
+     * 보낼 시간이 이미 지났으면 0을 돌려줘 바로 Tick이 나오게 한다. 음수를 돌려주면 next()가 "모아 둔 게 없음"으로 읽어서,
+     * 모아 둔 글자가 다음 조각이 올 때까지(최대 조각 사이 대기 15초) 묶인다 (#23 리뷰에서 찾은 버그)
+     */
+    static long untilFlushNanos(boolean hasPending, Duration batchInterval, long sinceLastFlushNanos) {
+        if (!hasPending) {
+            return -1;
+        }
+        return Math.max(0, batchInterval.toNanos() - sinceLastFlushNanos);
     }
 
     private static String errorCode(LlmException e) {
