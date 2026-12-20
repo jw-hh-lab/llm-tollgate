@@ -58,6 +58,7 @@ GEMINI_API_KEY=여기에_본인_키
 | POST | `/admin/customers` | `X-Admin-Token` | 고객 생성 + API 키 발급 (키 원문은 이 응답에서만 보임) |
 | POST | `/admin/customers/{id}/api-keys` | `X-Admin-Token` | API 키 추가 발급 |
 | POST | `/admin/customers/{id}/credits` | `X-Admin-Token` | 크레딧 충전 |
+| GET | `/admin/settlements/{yyyy-MM-dd}` | `X-Admin-Token` | 일별 정산 결과 (고객별 차감·충전 합계, 원장과 호출 기록 불일치 수). 날짜는 DB 시계(UTC) 기준이라 `2026-11-30` 정산은 한국 시간 11/30 09:00 ~ 12/01 09:00. 서버가 켜지고 1분 뒤와 그 뒤 1시간마다 어제까지 밀린 날을 처리 |
 
 오류는 항상 `{"error": {"code", "message", "request_id"}}` 모양입니다.
 
