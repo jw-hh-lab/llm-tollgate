@@ -1,14 +1,26 @@
 # Trivy가 지적했지만 일부러 받아들인 것. 지울 때는 이유를 PR에 적기
+# .trivyignore(한 줄 목록) 대신 YAML을 쓰는 이유: 예외를 "어느 파일에만" 적용할지 paths로 좁힐 수 있음
+misconfigurations:
+  # [비용] 보안 그룹 나가는 길 전부 허용: Gemini·GHCR·SSM·S3로 나가야 함. 좁히려면 NAT/프록시 필요 (NAT 월 ~$43이라 뺀 구성)
+  - id: AWS-0104
+    statement: NAT 없는 구성이라 egress 전체 허용
+  # [비용] CloudFront WAF 없음: WAF 월 $5+. 대신 앱 사용량 제한, CloudFront 비밀 헤더 예정
+  - id: AWS-0011
+    statement: WAF 월 $5+ 비용 때문에 제외
+  # [비용] 백업 버킷 고객 관리 KMS 키 없음: SSE-S3로 이미 암호화됨. KMS 키 월 $1+ 호출 요금
+  - id: AWS-0132
+    statement: SSE-S3로 암호화, CMK는 비용 때문에 제외
+  # [비용] 비용 알림 SNS 암호화 없음: 암호화하려면 고객 관리 KMS 키+키 정책 필요. 내용은 예산 금액뿐
+  - id: AWS-0095
+    statement: 예산 금액뿐이라 CMK 생략
 
-# [비용] 보안 그룹 나가는 길 전부 허용: Gemini·GHCR·SSM·S3로 나가야 함. 좁히려면 NAT/프록시 필요 (NAT 월 ~$43이라 뺀 구성)
-AWS-0104
-# [비용] CloudFront WAF 없음: WAF 월 $5+. 대신 앱 사용량 제한, CloudFront 비밀 헤더 예정
-AWS-0011
-# [비용] 백업 버킷 고객 관리 KMS 키 없음: SSE-S3로 이미 암호화됨. KMS 키 월 $1+ 호출 요금
-AWS-0132
-# [비용] 비용 알림 SNS 암호화 없음: Budgets가 암호화된 SNS에 보내려면 고객 관리 KMS 키+키 정책 필요. 내용은 예산 금액뿐
-AWS-0095
-
-# [임시] Pod 기본 보안 설정·읽기 전용 루트 파일시스템 → Pod 격리 PR에서 고친 뒤 이 두 줄 삭제
-KSV-0118
-KSV-0014
+  # [임시, 범위 좁힘] 앱(k8s/app)은 Pod 격리 PR에서 고침. DB·백업(k8s/data)만 남은 예외
+  # MySQL은 /var/run/mysqld 등 쓰기 경로가 많아 읽기 전용 루트가 까다로움 → 다음 작업에서
+  - id: KSV-0118
+    paths:
+      - "k8s/data/*.yaml"
+    statement: k8s/data securityContext는 다음 PR
+  - id: KSV-0014
+    paths:
+      - "k8s/data/*.yaml"
+    statement: k8s/data 읽기 전용 루트는 다음 PR
