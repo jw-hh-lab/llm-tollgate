@@ -14,6 +14,10 @@ spec:
       labels:
         app: fake-llm
     spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: fake-llm
           image: ghcr.io/jw-hh-lab/llm-tollgate-fake-llm:main   # Actions가 main merge 때마다 올리는 최신 태그. 배포 때는 커밋 ID 태그로 바뀜
@@ -33,6 +37,18 @@ spec:
               memory: 256Mi
             limits:
               memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 100Mi
 ---
 apiVersion: v1
 kind: Service
