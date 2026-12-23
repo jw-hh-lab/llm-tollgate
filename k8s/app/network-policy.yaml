@@ -1,0 +1,100 @@
+# Pod 격리: 누가 누구와 통신할 수 있는지 정한다 (k3s는 NetworkPolicy 기능 내장)
+# 규칙: 어떤 정책에도 안 걸린 Pod는 전부 허용. 정책에 걸리는 순간 "적힌 것만" 허용된다.
+# 서버 켜는 날 확인: kubectl get pods -n tollgate 가 전부 Running·Ready 인지 (헬스체크가 막히지 않았는지)
+
+# 1) EC2 키 보관함(169.254.169.254, IMDS) 막기
+#    키가 꼭 필요한 Pod(gateway=Bedrock, 백업·복구=S3)만 빼고, 나머지는 그 주소로 못 나간다
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: deny-imds
+  namespace: tollgate
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: NotIn            # 아래 셋이 "아닌" Pod 전부 (app 라벨이 없는 Pod도 포함)
+        values: [gateway, mysql-backup, mysql-restore]
+  policyTypes: [Egress]            # 나가는 길만 다룸
+  egress:
+    - to:
+        - namespaceSelector: {}    # 클러스터 안 모든 Pod는 허용 (DNS 등)
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0        # 바깥도 전부 허용하되
+            except:
+              - 169.254.169.254/32 # 이 주소 하나만 뺌
+---
+# 2) MySQL: gateway·백업·복구만 들어올 수 있다
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mysql-ingress
+  namespace: tollgate
+spec:
+  podSelector:
+    matchLabels:
+      app: mysql
+  policyTypes: [Ingress]           # 들어오는 길만 다룸
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [gateway, mysql-backup, mysql-restore]
+      ports:
+        - port: 3306
+    - from:
+        - ipBlock:
+            cidr: 10.10.0.0/16     # VPC 대역 = EC2 노드 자신. kubelet 헬스체크(readinessProbe)가 여기서 옴
+      ports:
+        - port: 3306
+---
+# 3) Redis: gateway만
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis-ingress
+  namespace: tollgate
+spec:
+  podSelector:
+    matchLabels:
+      app: redis
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: gateway
+      ports:
+        - port: 6379
+    - from:
+        - ipBlock:
+            cidr: 10.10.0.0/16     # 헬스체크
+      ports:
+        - port: 6379
+---
+# 4) 가짜 LLM: gateway만
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fake-llm-ingress
+  namespace: tollgate
+spec:
+  podSelector:
+    matchLabels:
+      app: fake-llm
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: gateway
+      ports:
+        - port: 9090
+    - from:
+        - ipBlock:
+            cidr: 10.10.0.0/16     # 헬스체크
+      ports:
+        - port: 9090

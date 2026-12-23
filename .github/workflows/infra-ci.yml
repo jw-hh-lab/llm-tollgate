@@ -54,5 +54,5 @@ jobs:
       - name: Trivy 설치
         run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/v0.77.0/contrib/install.sh | sh -s -- -b /usr/local/bin v0.77.0
 
-      - name: 보안 설정 검사 (받아들인 예외는 .trivyignore에 이유와 함께)
-        run: trivy config --skip-check-update --severity HIGH,CRITICAL --exit-code 1 .
+      - name: 보안 설정 검사 (받아들인 예외는 .trivyignore.yaml에 이유와 함께)
+        run: trivy config --skip-check-update --severity HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore.yaml .
